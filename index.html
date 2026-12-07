@@ -131,6 +131,8 @@ label .row input{flex:1;min-width:0}
       <input class="grow" id="q" type="search" placeholder="Search invoice no, customer, remarks, received from…">
       <select id="fCountry"><option value="">All countries</option><option>Seychelles</option><option>Maldives</option><option>Sri Lanka</option></select>
       <select id="fType"><option value="">Export &amp; Local</option><option>Export</option><option>Local</option></select>
+      <select id="fCustomer"><option value="">All customers</option></select>
+      <select id="fFreight"><option value="">All freight companies</option></select>
       <select id="fShow">
         <option value="">All invoices</option><option value="active">Active only</option>
         <option value="completed">Completed only</option><option value="cancelled">Cancelled only</option>
@@ -139,7 +141,7 @@ label .row input{flex:1;min-width:0}
       <button data-exp="pdf">⬇ PDF</button><button data-exp="xlsx">⬇ Excel</button><button data-exp="csv">⬇ CSV</button>
     </div>
     <div class="tablewrap"><table>
-      <thead><tr><th>Invoice No</th><th>Customer</th><th>Country</th><th>Type</th><th>Invoice Date</th><th>Received</th><th>Value</th><th>Documents</th><th>Value Verified</th><th>System</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>Invoice No</th><th>Customer</th><th>Country</th><th>Type</th><th>Freight Company</th><th>Invoice Date</th><th>Received</th><th>Value</th><th>Documents</th><th>Value Verified</th><th>System</th><th>Status</th><th></th></tr></thead>
       <tbody id="tbInv"></tbody></table></div>
     <p class="hint" id="invCount"></p>
   </section>
@@ -149,12 +151,13 @@ label .row input{flex:1;min-width:0}
     <div class="toolbar">
       <input class="grow" id="qDocs" type="search" placeholder="Search…">
       <select id="fCountryDocs"><option value="">All countries</option><option>Seychelles</option><option>Maldives</option><option>Sri Lanka</option></select>
+      <select id="fFreightDocs"><option value="">All freight companies</option></select>
       <span class="sp"></span>
       <button data-exp="pdf">⬇ PDF</button><button data-exp="xlsx">⬇ Excel</button><button data-exp="csv">⬇ CSV</button>
     </div>
     <p class="hint">Click an amber document to enter the date you received it. Cancelled invoices are not listed.</p>
     <div class="tablewrap"><table>
-      <thead><tr><th>Invoice No</th><th>Customer</th><th>Country</th><th>Type</th><th>Received</th><th>Days waiting</th><th>Missing documents (click when received)</th><th>Already received</th><th></th></tr></thead>
+      <thead><tr><th>Invoice No</th><th>Customer</th><th>Country</th><th>Type</th><th>Freight Company</th><th>Received</th><th>Days waiting</th><th>Missing documents (click when received)</th><th>Already received</th><th></th></tr></thead>
       <tbody id="tbDocs"></tbody></table></div>
   </section>
 
@@ -182,7 +185,7 @@ label .row input{flex:1;min-width:0}
       <label>Received Date *<input type="date" id="f_ReceivedDate" required></label>
       <label>Invoice Date *<input type="date" id="f_InvoiceDate" required></label>
       <label>Invoice Number *<input id="f_InvoiceNo" required></label>
-      <label>Customer Name *<input id="f_Customer" required></label>
+      <label>Customer Name *<select id="f_Customer" data-noun="customer" required></select></label>
       <label>Invoice Type *<select id="f_Type"><option>Export</option><option>Local</option></select></label>
       <label>Country *<select id="f_Country"></select></label>
       <label>Invoice Value *<input type="number" step="0.01" min="0" id="f_Value" required></label>
@@ -195,6 +198,7 @@ label .row input{flex:1;min-width:0}
     <div id="secExport">
       <div class="grid">
         <label>Shipping Method<select id="f_ShipMethod"><option>Sea Shipment</option><option>Air Shipment</option></select></label>
+        <label>Freight Company<select id="f_FreightCompany" data-noun="freight company"></select></label>
       </div>
       <div class="grid" id="gridExport" style="margin-top:10px"></div>
     </div>
@@ -206,7 +210,6 @@ label .row input{flex:1;min-width:0}
         <label>Delivered Person<input id="f_DeliveredPerson"></label>
       </div>
     </div>
-    <p style="margin:10px 0 0">Documentation status: <span class="auto" id="docStatus"></span></p>
 
     <h3>3. Invoice Checking</h3>
     <div class="grid">
@@ -268,7 +271,7 @@ const LOCAL_DOCS = ['TaxInvoice', 'DeliveryNote'];
 const COUNTRIES = { Export: ['Seychelles', 'Maldives'], Local: ['Sri Lanka'] };
 const ALL_COUNTRIES = ['Seychelles', 'Maldives', 'Sri Lanka'];
 const FIELDS = ['ReceivedDate', 'InvoiceDate', 'InvoiceNo', 'Customer', 'Type', 'Country', 'Value', 'Currency', 'ReceivedFrom', 'Remarks',
-  'Status', 'CancelReason', 'ShipMethod', ...Object.keys(DOCS), 'DeliveredMethod', 'DeliveredPerson', 'ValueVerified', 'SystemUpdated', 'UpdatedDate'];
+  'Status', 'CancelReason', 'ShipMethod', 'FreightCompany', ...Object.keys(DOCS), 'DeliveredMethod', 'DeliveredPerson', 'ValueVerified', 'SystemUpdated', 'UpdatedDate'];
 const LS_CFG = 'ivt_cfg', LS_DATA = 'ivt_local_data';
 
 /* ---------- helpers ---------- */
@@ -346,11 +349,24 @@ async function saveRecord(rec) {
 
 /* ---------- rendering ---------- */
 const sortNewest = (a, b) => String(b.ReceivedDate).localeCompare(String(a.ReceivedDate)) || String(b.InvoiceNo).localeCompare(String(a.InvoiceNo));
-const match = (r, q) => !q || [r.InvoiceNo, r.Customer, r.Country, r.Remarks, r.ReceivedFrom, r.DeliveredPerson, r.CancelReason].join(' ').toLowerCase().includes(q.toLowerCase());
+const match = (r, q) => !q || [r.InvoiceNo, r.Customer, r.Country, r.Remarks, r.ReceivedFrom, r.DeliveredPerson, r.CancelReason, r.FreightCompany].join(' ').toLowerCase().includes(q.toLowerCase());
 
+function uniq(key) {   // unique, sorted values already used in saved invoices
+  const seen = {};
+  invoices.forEach(r => { const v = String(r[key] || '').trim(); if (v && !seen[v.toLowerCase()]) seen[v.toLowerCase()] = v; });
+  return Object.values(seen).sort((a, b) => a.localeCompare(b));
+}
+function fillFilter(id, values, allLabel) {
+  const el = $('#' + id), cur = el.value;
+  el.innerHTML = `<option value="">${allLabel}</option>` + values.map(v => `<option>${esc(v)}</option>`).join('');
+  el.value = values.includes(cur) ? cur : '';
+}
 function renderAll() {
   $('#modeLabel').textContent = cfg.url ? 'Connected to Google Sheets' : 'Offline demo mode';
   $('#banner').style.display = cfg.url ? 'none' : 'block';
+  fillFilter('fCustomer', uniq('Customer'), 'All customers');
+  fillFilter('fFreight', uniq('FreightCompany'), 'All freight companies');
+  fillFilter('fFreightDocs', uniq('FreightCompany'), 'All freight companies');
   const pd = invoices.filter(pendingDocs), ps = invoices.filter(pendingSys);
   $('#cDocs').textContent = pd.length; $('#cSys').textContent = ps.length;
   renderDashboard(); renderInvoices(); renderDocs(); renderSys();
@@ -374,8 +390,8 @@ function renderDashboard() {
 }
 
 function filteredInvoices() {
-  const q = $('#q').value.trim(), c = $('#fCountry').value, t = $('#fType').value, s = $('#fShow').value;
-  return invoices.filter(r => match(r, q) && (!c || r.Country === c) && (!t || r.Type === t) &&
+  const q = $('#q').value.trim(), c = $('#fCountry').value, t = $('#fType').value, s = $('#fShow').value, cu = $('#fCustomer').value, fr = $('#fFreight').value;
+  return invoices.filter(r => match(r, q) && (!c || r.Country === c) && (!t || r.Type === t) && (!cu || r.Customer === cu) && (!fr || r.FreightCompany === fr) &&
     (!s || (s === 'active' && !isCancelled(r)) || (s === 'cancelled' && isCancelled(r)) || (s === 'completed' && isCompleted(r)))).sort(sortNewest);
 }
 
@@ -394,32 +410,32 @@ const yn = v => v === 'Yes' ? '<span class="badge b-green">Yes</span>' : '<span 
 function renderInvoices() {
   const list = filteredInvoices();
   $('#tbInv').innerHTML = list.length ? list.map(r => `<tr class="${isCancelled(r) ? 'cancelled' : ''}">
-    <td><b>${esc(r.InvoiceNo)}</b></td><td>${esc(r.Customer)}</td><td>${esc(r.Country)}</td><td>${esc(r.Type)}</td>
+    <td><b>${esc(r.InvoiceNo)}</b></td><td>${esc(r.Customer)}</td><td>${esc(r.Country)}</td><td>${esc(r.Type)}</td><td>${esc(r.FreightCompany)}</td>
     <td>${fmtDate(r.InvoiceDate)}</td><td>${fmtDate(r.ReceivedDate)}</td><td style="white-space:nowrap">${money(r)}</td>
     <td>${docsBadge(r)}</td><td>${isCancelled(r) ? '—' : yn(r.ValueVerified)}</td>
     <td>${isCancelled(r) ? '—' : yn(r.SystemUpdated)}</td><td>${statusBadge(r)}</td>
     <td class="actions"><button class="mini" data-act="edit" data-id="${esc(r.ID)}">Edit</button>
       <button class="mini" data-act="${isCancelled(r) ? 'restore' : 'cancel'}" data-id="${esc(r.ID)}">${isCancelled(r) ? 'Restore' : 'Cancel'}</button>
       <button class="mini danger" data-act="delete" data-id="${esc(r.ID)}">Delete</button></td></tr>`).join('')
-    : '<tr><td colspan="12" class="empty">No invoices found. Click “+ New Invoice” to add one.</td></tr>';
+    : '<tr><td colspan="13" class="empty">No invoices found. Click “+ New Invoice” to add one.</td></tr>';
   $('#invCount').textContent = list.length + ' of ' + invoices.length + ' invoices shown';
 }
 
 function docsList() {
-  const q = $('#qDocs').value.trim(), c = $('#fCountryDocs').value;
-  return invoices.filter(r => pendingDocs(r) && match(r, q) && (!c || r.Country === c))
+  const q = $('#qDocs').value.trim(), c = $('#fCountryDocs').value, f = $('#fFreightDocs').value;
+  return invoices.filter(r => pendingDocs(r) && match(r, q) && (!c || r.Country === c) && (!f || r.FreightCompany === f))
     .sort((a, b) => String(a.ReceivedDate).localeCompare(String(b.ReceivedDate)));
 }
 function renderDocs() {
   const list = docsList();
   $('#tbDocs').innerHTML = list.length ? list.map(r => {
     const d = daysSince(r.ReceivedDate);
-    return `<tr><td><b>${esc(r.InvoiceNo)}</b></td><td>${esc(r.Customer)}</td><td>${esc(r.Country)}</td><td>${esc(r.Type)}${r.Type === 'Export' ? '<br><small>' + esc(r.ShipMethod || '') + '</small>' : ''}</td>
+    return `<tr><td><b>${esc(r.InvoiceNo)}</b></td><td>${esc(r.Customer)}</td><td>${esc(r.Country)}</td><td>${esc(r.Type)}${r.Type === 'Export' ? '<br><small>' + esc(r.ShipMethod || '') + '</small>' : ''}</td><td>${esc(r.FreightCompany)}</td>
     <td>${fmtDate(r.ReceivedDate)}</td><td class="${d > 7 ? 'late' : ''}">${d}</td>
     <td>${missingDocs(r).map(k => `<span class="chip" data-act="recvDoc" data-id="${esc(r.ID)}" data-doc="${k}" title="Click to enter received date">${esc(DOCS[k])}</span>`).join('')}</td>
     <td>${receivedDocs(r).map(k => `<span class="got">✓ ${esc(DOCS[k])} – ${fmtDate(r[k])}</span>`).join('') || '—'}</td>
     <td><button class="mini" data-act="edit" data-id="${esc(r.ID)}">Edit</button></td></tr>`;
-  }).join('') : '<tr><td colspan="9" class="empty">No pending documents 🎉</td></tr>';
+  }).join('') : '<tr><td colspan="10" class="empty">No pending documents 🎉</td></tr>';
 }
 
 function sysList() {
@@ -451,12 +467,12 @@ document.addEventListener('click', e => {
   const c = e.target.closest('[data-go]'); if (!c) return;
   const g = c.dataset.go;
   if (g === 'docs' || g === 'sys') return showTab(g);
-  $('#q').value = ''; $('#fCountry').value = ''; $('#fType').value = '';
+  $('#q').value = ''; $('#fCountry').value = ''; $('#fType').value = ''; $('#fCustomer').value = ''; $('#fFreight').value = '';
   $('#fShow').value = g === 'completed' ? 'completed' : g === 'cancelled' ? 'cancelled' : 'active';
   renderInvoices(); showTab('invoices');
 });
-['q', 'fCountry', 'fType', 'fShow'].forEach(id => $('#' + id).addEventListener('input', renderInvoices));
-['qDocs', 'fCountryDocs'].forEach(id => $('#' + id).addEventListener('input', renderDocs));
+['q', 'fCountry', 'fType', 'fShow', 'fCustomer', 'fFreight'].forEach(id => $('#' + id).addEventListener('input', renderInvoices));
+['qDocs', 'fCountryDocs', 'fFreightDocs'].forEach(id => $('#' + id).addEventListener('input', renderDocs));
 ['qSys', 'fCountrySys'].forEach(id => $('#' + id).addEventListener('input', renderSys));
 
 /* ---------- invoice form ---------- */
@@ -485,7 +501,7 @@ function formRecord() {
   const r = { ID: $('#f_ID').value };
   FIELDS.forEach(k => { r[k] = $('#f_' + k).value.trim(); });
   r.Value = Number(r.Value) || 0;
-  if (r.Type === 'Local') { r.ShipMethod = ''; EXPORT_DOCS.forEach(k => r[k] = ''); }
+  if (r.Type === 'Local') { r.ShipMethod = ''; r.FreightCompany = ''; EXPORT_DOCS.forEach(k => r[k] = ''); }
   else {
     LOCAL_DOCS.forEach(k => r[k] = ''); r.DeliveredMethod = ''; r.DeliveredPerson = '';
     if (r.ShipMethod === 'Air Shipment') r.BillOfLading = ''; else r.AirWaybill = '';
@@ -495,10 +511,31 @@ function formRecord() {
   return r;
 }
 function updateDocStatus() {
-  const r = formRecord(), m = missingDocs(r), el = $('#docStatus');
+  const el = $('#docStatus'); if (!el) return;   // status line removed from the form
+  const r = formRecord(), m = missingDocs(r);
   if (!m.length) { el.textContent = 'Complete'; el.className = 'auto b-green'; }
   else { el.textContent = 'Missing: ' + m.map(k => DOCS[k]).join(', '); el.className = 'auto b-amber'; }
 }
+/* Dropdown with "Add new…": names are remembered from saved invoices, so add each one once, then just select it */
+function fillCombo(id, values, selected) {
+  const el = $('#' + id), list = [...values];
+  if (selected && !list.some(v => v.toLowerCase() === selected.toLowerCase())) list.push(selected);
+  list.sort((a, b) => a.localeCompare(b));
+  el.innerHTML = '<option value="">— Select —</option>' + list.map(v => `<option>${esc(v)}</option>`).join('') +
+    `<option value="__new__">➕ Add new ${el.dataset.noun}…</option>`;
+  el.value = selected || ''; el.dataset.prev = el.value;
+}
+function onCombo(e) {
+  const el = e.target;
+  if (el.value !== '__new__') { el.dataset.prev = el.value; return; }
+  const name = (prompt('Enter new ' + el.dataset.noun + ' name:') || '').trim();
+  if (!name) { el.value = el.dataset.prev || ''; return; }
+  let opt = [...el.options].find(o => o.value.toLowerCase() === name.toLowerCase());
+  if (!opt) { opt = new Option(name, name); el.insertBefore(opt, el.options[el.options.length - 1]); }
+  el.value = opt.value; el.dataset.prev = el.value;
+}
+['f_Customer', 'f_FreightCompany'].forEach(id => $('#' + id).addEventListener('change', onCombo));
+
 function openForm(id) {
   const r = id ? invoices.find(x => x.ID === id) : null;
   $('#fInv').reset();
@@ -507,6 +544,8 @@ function openForm(id) {
   const d = r || { ReceivedDate: today(), Type: 'Export', Currency: 'USD', ShipMethod: 'Sea Shipment', ValueVerified: 'No', SystemUpdated: 'No', Status: 'Active' };
   $('#f_Type').value = d.Type || 'Export';
   fillCountries(d.Country);
+  fillCombo('f_Customer', uniq('Customer'), d.Customer || '');
+  fillCombo('f_FreightCompany', uniq('FreightCompany'), d.FreightCompany || '');
   FIELDS.forEach(k => { if (k !== 'Country' && k !== 'Type') $('#f_' + k).value = d[k] ?? ''; });
   if (!$('#f_ShipMethod').value) $('#f_ShipMethod').value = 'Sea Shipment';
   toggleSections();
@@ -593,8 +632,8 @@ function reportFor(tab) {
   const docsTxt = r => missingDocs(r).map(k => DOCS[k]).join(', ');
   if (tab === 'docs') return {
     title: 'Pending Documents Report', file: 'Pending_Documents',
-    head: ['Invoice No', 'Customer', 'Country', 'Type', 'Shipping', 'Received Date', 'Days Waiting', 'Missing Documents', 'Documents Received (date)', 'Received From', 'Remarks'],
-    rows: docsList().map(r => [r.InvoiceNo, r.Customer, r.Country, r.Type, r.ShipMethod || '', fmtDate(r.ReceivedDate), daysSince(r.ReceivedDate), docsTxt(r),
+    head: ['Invoice No', 'Customer', 'Country', 'Type', 'Shipping', 'Freight Company', 'Received Date', 'Days Waiting', 'Missing Documents', 'Documents Received (date)', 'Received From', 'Remarks'],
+    rows: docsList().map(r => [r.InvoiceNo, r.Customer, r.Country, r.Type, r.ShipMethod || '', r.FreightCompany || '', fmtDate(r.ReceivedDate), daysSince(r.ReceivedDate), docsTxt(r),
       receivedDocs(r).map(k => DOCS[k] + ' (' + fmtDate(r[k]) + ')').join('; '), r.ReceivedFrom || '', r.Remarks || ''])
   };
   if (tab === 'sys') return {
@@ -606,10 +645,10 @@ function reportFor(tab) {
   return {
     title: 'Invoice Register', file: 'Invoice_Register',
     hide: ['Value Verified', 'System Updated', 'Updated Date', 'Status', 'Cancel Reason', 'Remarks'],   // left out of PDF / Excel only (CSV keeps everything)
-    head: ['Invoice No', 'Customer', 'Country', 'Type', 'Invoice Date', 'Received Date', 'Received From', 'Currency', 'Value', 'Shipping', 'Documents', 'Missing Documents',
+    head: ['Invoice No', 'Customer', 'Country', 'Type', 'Invoice Date', 'Received Date', 'Received From', 'Currency', 'Value', 'Shipping', 'Freight Company', 'Documents', 'Missing Documents',
       'Value Verified', 'System Updated', 'Updated Date', 'Status', 'Cancel Reason', 'Remarks'],
     rows: filteredInvoices().map(r => [r.InvoiceNo, r.Customer, r.Country, r.Type, fmtDate(r.InvoiceDate), fmtDate(r.ReceivedDate), r.ReceivedFrom || '', r.Currency, Number(r.Value) || 0,
-      r.ShipMethod || '', isCancelled(r) ? '' : (docsOK(r) ? 'Complete' : 'Incomplete'), isCancelled(r) ? '' : docsTxt(r), r.ValueVerified || 'No', r.SystemUpdated || 'No',
+      r.ShipMethod || '', r.FreightCompany || '', isCancelled(r) ? '' : (docsOK(r) ? 'Complete' : 'Incomplete'), isCancelled(r) ? '' : docsTxt(r), r.ValueVerified || 'No', r.SystemUpdated || 'No',
       fmtDate(r.UpdatedDate), isCancelled(r) ? 'Cancelled' : isCompleted(r) ? 'Completed' : 'In progress', r.CancelReason || '', r.Remarks || ''])
   };
 }
