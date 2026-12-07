@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invoice & Documentation Tracker</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{--navy:#1e3a5f;--blue:#2563eb;--bg:#f3f5f9;--line:#e2e6ee;--text:#1f2937;--muted:#6b7280;
+--green:#15803d;--greenbg:#dcfce7;--amber:#b45309;--amberbg:#fef3c7;--red:#b91c1c;--redbg:#fee2e2;--gray:#4b5563;--graybg:#e5e7eb}
+*{box-sizing:border-box}
+body{margin:0;font-family:Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:var(--text);font-size:14px}
+header{background:var(--navy);color:#fff;padding:12px 20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header h1{font-size:18px;margin:0;flex:1;min-width:220px}
+header small{display:block;font-weight:normal;opacity:.75;font-size:12px}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:6px;padding:7px 12px;color:var(--text)}
+button:hover{background:#f1f5f9}
+button.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+button.primary:hover{background:#1d4ed8}
+button.danger{color:var(--red);border-color:#fecaca}
+button.mini{padding:3px 8px;font-size:12px}
+header button{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.3);color:#fff}
+header button.primary{background:var(--blue);border-color:var(--blue)}
+nav{background:#fff;border-bottom:1px solid var(--line);display:flex;gap:4px;padding:0 16px;overflow-x:auto}
+nav button{border:none;border-bottom:3px solid transparent;border-radius:0;padding:12px 14px;background:none;white-space:nowrap}
+nav button.active{border-bottom-color:var(--blue);color:var(--blue);font-weight:600}
+.count{background:var(--amberbg);color:var(--amber);border-radius:10px;padding:1px 7px;font-size:12px;margin-left:4px}
+main{padding:18px 20px;max-width:1500px;margin:0 auto}
+.view{display:none}.view.active{display:block}
+.banner{background:var(--amberbg);color:var(--amber);padding:8px 14px;border-radius:6px;margin-bottom:14px;display:none}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:20px}
+.card{background:#fff;border:1px solid var(--line);border-left:5px solid var(--blue);border-radius:8px;padding:16px;cursor:pointer}
+.card:hover{box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.card .n{font-size:32px;font-weight:700}
+.card .l{color:var(--muted)}
+.card.green{border-left-color:#16a34a}.card.amber{border-left-color:#d97706}.card.red{border-left-color:#dc2626}.card.gray{border-left-color:#6b7280}
+.panel{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px;margin-bottom:16px}
+.panel h2{margin:0 0 10px;font-size:16px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.toolbar input,.toolbar select{padding:7px 10px;border:1px solid var(--line);border-radius:6px;font:inherit;background:#fff}
+.toolbar .grow{flex:1;min-width:180px}
+.toolbar .sp{flex:1}
+.tablewrap{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%}
+th{background:#f8fafc;text-align:left;padding:9px 10px;font-size:12px;text-transform:uppercase;letter-spacing:.03em;color:var(--muted);white-space:nowrap;border-bottom:1px solid var(--line)}
+td{padding:8px 10px;border-bottom:1px solid #eef1f6;vertical-align:top}
+tr:hover td{background:#fafcff}
+tr.cancelled td{color:#9ca3af;background:#fafafa}
+tr.cancelled td:nth-child(-n+3){text-decoration:line-through}
+.badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;white-space:nowrap}
+.b-green{background:var(--greenbg);color:var(--green)}.b-amber{background:var(--amberbg);color:var(--amber)}
+.b-red{background:var(--redbg);color:var(--red)}.b-gray{background:var(--graybg);color:var(--gray)}.b-blue{background:#dbeafe;color:#1d4ed8}
+.chip{display:inline-block;margin:2px 4px 2px 0;padding:3px 8px;border-radius:12px;background:var(--amberbg);color:var(--amber);border:1px solid #fcd34d;font-size:12px;cursor:pointer}
+.chip:hover{background:#fde68a}
+.got{color:var(--green);font-size:12px;display:block}
+.actions{white-space:nowrap}
+.actions button{margin-right:3px}
+.empty{padding:30px;text-align:center;color:var(--muted)}
+.hint{color:var(--muted);font-size:12px;margin:0 0 10px}
+.late{color:var(--red);font-weight:600}
+/* modal */
+.modal{position:fixed;inset:0;background:rgba(15,23,42,.5);display:none;align-items:flex-start;justify-content:center;overflow:auto;padding:24px 12px;z-index:50}
+.modal.show{display:flex}
+.box{background:#fff;border-radius:10px;padding:20px;width:100%;max-width:440px}
+.box.wide{max-width:860px}
+.box h2{margin:0 0 6px}
+.box h3{margin:18px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--line);font-size:15px;color:var(--navy)}
+.box h3 small{font-weight:normal;color:var(--muted);font-size:12px;margin-left:6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.grid .full{grid-column:1/-1}
+label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
+label input,label select,label textarea{padding:7px 9px;border:1px solid #cfd6e2;border-radius:6px;font:inherit;color:var(--text);background:#fff}
+label .row{display:flex;gap:6px}
+label .row input{flex:1;min-width:0}
+.formactions{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
+.auto{padding:8px 10px;border-radius:6px;font-weight:600}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 18px;border-radius:8px;display:none;z-index:99}
+#toast.err{background:var(--red)}
+#busy{display:none;margin-left:8px}
+@media(max-width:700px){main{padding:12px}}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Invoice &amp; Documentation Tracker<small id="modeLabel"></small></h1>
+  <span id="busy">Loading…</span>
+  <button class="primary" data-act="new">+ New Invoice</button>
+  <button data-act="refresh" title="Reload from Google Sheets">↻ Refresh</button>
+  <button data-act="settings" title="Connection settings">⚙ Settings</button>
+</header>
+
+<nav id="tabs">
+  <button data-tab="dashboard" class="active">Dashboard</button>
+  <button data-tab="invoices">Invoice Register</button>
+  <button data-tab="docs">Pending Documents <span class="count" id="cDocs">0</span></button>
+  <button data-tab="sys">Pending System Updates <span class="count" id="cSys">0</span></button>
+</nav>
+
+<main>
+  <div class="banner" id="banner">Offline demo mode – data is saved in this browser only. Click <b>⚙ Settings</b> to connect your Google Sheet.</div>
+
+  <!-- DASHBOARD -->
+  <section class="view active" id="v-dashboard">
+    <div class="cards">
+      <div class="card" data-go="invoices"><div class="n" id="dTotal">0</div><div class="l">Total invoices <small>(excl. cancelled)</small></div></div>
+      <div class="card green" data-go="completed"><div class="n" id="dDone">0</div><div class="l">Completed invoices</div></div>
+      <div class="card amber" data-go="docs"><div class="n" id="dDocs">0</div><div class="l">Pending documents</div></div>
+      <div class="card amber" data-go="sys"><div class="n" id="dSys">0</div><div class="l">Pending system updates</div></div>
+      <div class="card gray" data-go="cancelled"><div class="n" id="dCan">0</div><div class="l">Cancelled invoices</div></div>
+    </div>
+    <div class="panel">
+      <h2>By country</h2>
+      <div class="tablewrap"><table>
+        <thead><tr><th>Country</th><th>Total</th><th>Completed</th><th>Pending documents</th><th>Pending system updates</th></tr></thead>
+        <tbody id="dCountry"></tbody></table></div>
+    </div>
+    <div class="panel">
+      <h2>Oldest pending documents</h2>
+      <div class="tablewrap"><table>
+        <thead><tr><th>Invoice No</th><th>Customer</th><th>Country</th><th>Days waiting</th><th>Missing documents</th></tr></thead>
+        <tbody id="dOldest"></tbody></table></div>
+    </div>
+  </section>
+
+  <!-- INVOICE REGISTER -->
+  <section class="view" id="v-invoices">
+    <div class="toolbar">
+      <input class="grow" id="q" type="search" placeholder="Search invoice no, customer, remarks, received from…">
+      <select id="fCountry"><option value="">All countries</option><option>Seychelles</option><option>Maldives</option><option>Sri Lanka</option></select>
+      <select id="fType"><option value="">Export &amp; Local</option><option>Export</option><option>Local</option></select>
+      <select id="fShow">
+        <option value="">All invoices</option><option value="active">Active only</option>
+        <option value="completed">Completed only</option><option value="cancelled">Cancelled only</option>
+      </select>
+      <span class="sp"></span>
+      <button data-exp="pdf">⬇ PDF</button><button data-exp="xlsx">⬇ Excel</button><button data-exp="csv">⬇ CSV</button>
+    </div>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Invoice No</th><th>Customer</th><th>Country</th><th>Type</th><th>Invoice Date</th><th>Received</th><th>Value</th><th>Documents</th><th>Value Verified</th><th>System</th><th>Status</th><th></th></tr></thead>
+      <tbody id="tbInv"></tbody></table></div>
+    <p class="hint" id="invCount"></p>
+  </section>
+
+  <!-- PENDING DOCUMENTS -->
+  <section class="view" id="v-docs">
+    <div class="toolbar">
+      <input class="grow" id="qDocs" type="search" placeholder="Search…">
+      <select id="fCountryDocs"><option value="">All countries</option><option>Seychelles</option><option>Maldives</option><option>Sri Lanka</option></select>
+      <span class="sp"></span>
+      <button data-exp="pdf">⬇ PDF</button><button data-exp="xlsx">⬇ Excel</button><button data-exp="csv">⬇ CSV</button>
+    </div>
+    <p class="hint">Click an amber document to enter the date you received it. Cancelled invoices are not listed.</p>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Invoice No</th><th>Customer</th><th>Country</th><th>Type</th><th>Received</th><th>Days waiting</th><th>Missing documents (click when received)</th><th>Already received</th><th></th></tr></thead>
+      <tbody id="tbDocs"></tbody></table></div>
+  </section>
+
+  <!-- PENDING SYSTEM UPDATES -->
+  <section class="view" id="v-sys">
+    <div class="toolbar">
+      <input class="grow" id="qSys" type="search" placeholder="Search…">
+      <select id="fCountrySys"><option value="">All countries</option><option>Seychelles</option><option>Maldives</option><option>Sri Lanka</option></select>
+      <span class="sp"></span>
+      <button data-exp="pdf">⬇ PDF</button><button data-exp="xlsx">⬇ Excel</button><button data-exp="csv">⬇ CSV</button>
+    </div>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Invoice No</th><th>Customer</th><th>Country</th><th>Type</th><th>Value</th><th>Received</th><th>Days pending</th><th>Documents</th><th>Value Verified</th><th></th></tr></thead>
+      <tbody id="tbSys"></tbody></table></div>
+  </section>
+</main>
+
+<!-- INVOICE FORM -->
+<div class="modal" id="mInv"><div class="box wide">
+  <h2 id="mInvTitle">New Invoice</h2>
+  <form id="fInv" autocomplete="off">
+    <input type="hidden" id="f_ID">
+    <h3>1. Invoice Details</h3>
+    <div class="grid">
+      <label>Received Date *<input type="date" id="f_ReceivedDate" required></label>
+      <label>Invoice Date *<input type="date" id="f_InvoiceDate" required></label>
+      <label>Invoice Number *<input id="f_InvoiceNo" required></label>
+      <label>Customer Name *<input id="f_Customer" required></label>
+      <label>Invoice Type *<select id="f_Type"><option>Export</option><option>Local</option></select></label>
+      <label>Country *<select id="f_Country"></select></label>
+      <label>Invoice Value *<input type="number" step="0.01" min="0" id="f_Value" required></label>
+      <label>Currency<select id="f_Currency"><option>USD</option><option>LKR</option><option>EUR</option><option>MVR</option><option>SCR</option><option>GBP</option></select></label>
+      <label>Received From<input id="f_ReceivedFrom" placeholder="e.g. Sales dept, Shipping, Branch"></label>
+      <label class="full">Remarks<textarea id="f_Remarks" rows="2"></textarea></label>
+    </div>
+
+    <h3>2. Documents <small>Enter the date each document was received. Leave blank = not received yet. You can come back later and add the rest.</small></h3>
+    <div id="secExport">
+      <div class="grid">
+        <label>Shipping Method<select id="f_ShipMethod"><option>Sea Shipment</option><option>Air Shipment</option></select></label>
+      </div>
+      <div class="grid" id="gridExport" style="margin-top:10px"></div>
+    </div>
+    <div id="secLocal">
+      <div class="grid" id="gridLocal"></div>
+      <div class="grid" style="margin-top:10px">
+        <label>Delivered Method<input id="f_DeliveredMethod" list="dm" placeholder="e.g. By hand, Courier, Company vehicle">
+          <datalist id="dm"><option>By hand</option><option>Courier</option><option>Company vehicle</option><option>Customer pickup</option><option>Post</option></datalist></label>
+        <label>Delivered Person<input id="f_DeliveredPerson"></label>
+      </div>
+    </div>
+    <p style="margin:10px 0 0">Documentation status: <span class="auto" id="docStatus"></span></p>
+
+    <h3>3. Invoice Checking</h3>
+    <div class="grid">
+      <label>Invoice Value Verified<select id="f_ValueVerified"><option>No</option><option>Yes</option></select></label>
+      <label>System Updated<select id="f_SystemUpdated"><option>No</option><option>Yes</option></select></label>
+      <label>Updated Date<input type="date" id="f_UpdatedDate"></label>
+    </div>
+
+    <h3>4. Invoice Status</h3>
+    <div class="grid">
+      <label>Status<select id="f_Status"><option>Active</option><option>Cancelled</option></select></label>
+      <label id="lblCancel">Cancel Reason<input id="f_CancelReason"></label>
+    </div>
+
+    <div class="formactions">
+      <button type="button" data-act="closeInv">Close</button>
+      <button type="submit" class="primary" id="btnSave">Save Invoice</button>
+    </div>
+  </form>
+</div></div>
+
+<!-- DATE PROMPT (document received / system updated) -->
+<div class="modal" id="mDate"><div class="box">
+  <h2 id="mDateTitle"></h2>
+  <p id="mDateSub" class="hint"></p>
+  <label>Date<input type="date" id="mDateVal"></label>
+  <div class="formactions">
+    <button type="button" data-act="closeDate">Cancel</button>
+    <button type="button" class="primary" data-act="okDate">Save</button>
+  </div>
+</div></div>
+
+<!-- SETTINGS -->
+<div class="modal" id="mSet"><div class="box">
+  <h2>Connection Settings</h2>
+  <p class="hint">Paste the Web App URL from Google Apps Script and the same secret key you set in Code.gs. Leave the URL empty to use offline demo mode.</p>
+  <div class="grid" style="grid-template-columns:1fr">
+    <label>Web App URL<input id="s_url" placeholder="https://script.google.com/macros/s/.../exec"></label>
+    <label>Secret Key<input id="s_key" type="password"></label>
+  </div>
+  <div class="formactions">
+    <button type="button" data-act="closeSet">Cancel</button>
+    <button type="button" class="primary" data-act="saveSet">Save &amp; Reload</button>
+  </div>
+</div></div>
+
+<div id="toast"></div>
+
+<script>
+/* ---------- constants ---------- */
+const DOCS = {
+  CommercialInvoice: 'Commercial Invoice', PackingList: 'Packing List',
+  BillOfLading: 'Bill of Lading (Sea)', AirWaybill: 'Air Waybill (Air)',
+  Cusdec: 'Customs Declaration (CUSDEC)', FreightInvoice: 'Freight Invoice',
+  TaxInvoice: 'Tax Invoice', DeliveryNote: 'Delivery Note'
+};
+const EXPORT_DOCS = ['CommercialInvoice', 'PackingList', 'BillOfLading', 'AirWaybill', 'Cusdec', 'FreightInvoice'];
+const LOCAL_DOCS = ['TaxInvoice', 'DeliveryNote'];
+const COUNTRIES = { Export: ['Seychelles', 'Maldives'], Local: ['Sri Lanka'] };
+const ALL_COUNTRIES = ['Seychelles', 'Maldives', 'Sri Lanka'];
+const FIELDS = ['ReceivedDate', 'InvoiceDate', 'InvoiceNo', 'Customer', 'Type', 'Country', 'Value', 'Currency', 'ReceivedFrom', 'Remarks',
+  'Status', 'CancelReason', 'ShipMethod', ...Object.keys(DOCS), 'DeliveredMethod', 'DeliveredPerson', 'ValueVerified', 'SystemUpdated', 'UpdatedDate'];
+const LS_CFG = 'ivt_cfg', LS_DATA = 'ivt_local_data';
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const today = () => new Date().toLocaleDateString('en-CA');
+const fmtDate = d => d ? String(d).slice(0, 10).split('-').reverse().join('/') : '';
+const money = r => (r.Currency || '') + ' ' + Number(r.Value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function daysSince(d) { if (!d) return 0; return Math.max(0, Math.round((new Date(today()) - new Date(String(d).slice(0, 10))) / 86400000)); }
+function toast(msg, err) { const t = $('#toast'); t.textContent = msg; t.className = err ? 'err' : ''; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', 3500); }
+
+/* ---------- business rules ---------- */
+function requiredDocs(r) {
+  if (r.Type === 'Local') return LOCAL_DOCS;
+  return ['CommercialInvoice', 'PackingList', r.ShipMethod === 'Air Shipment' ? 'AirWaybill' : 'BillOfLading', 'Cusdec', 'FreightInvoice'];
+}
+const missingDocs = r => requiredDocs(r).filter(k => !r[k]);
+const receivedDocs = r => requiredDocs(r).filter(k => r[k]);
+const isCancelled = r => r.Status === 'Cancelled';
+const docsOK = r => missingDocs(r).length === 0;
+const isCompleted = r => !isCancelled(r) && docsOK(r) && r.ValueVerified === 'Yes' && r.SystemUpdated === 'Yes';
+const pendingDocs = r => !isCancelled(r) && !docsOK(r);
+const pendingSys = r => !isCancelled(r) && r.SystemUpdated !== 'Yes';
+
+/* ---------- data layer (Google Sheets via Apps Script, or offline demo) ---------- */
+const DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbzURQPaqqX1Y8Wl9S4kk5qYxOMK1RnxpzN33ETA1yfvacsKxJQv0b4giZPUuN7fCLFfSQ/exec';
+let cfg = {}; try { cfg = JSON.parse(localStorage.getItem(LS_CFG) || '{}'); } catch (e) { }
+if (cfg.url === undefined) cfg.url = DEFAULT_URL;   // connects automatically; Settings can still override
+let invoices = [];
+
+function localApi(action, p) {
+  let d = JSON.parse(localStorage.getItem(LS_DATA) || '[]');
+  if (action === 'list') return { ok: true, data: d };
+  if (action === 'save') {
+    const r = p.record, now = new Date().toISOString();
+    r.Value = Number(r.Value) || 0;
+    const i = r.ID ? d.findIndex(x => x.ID === r.ID) : -1;
+    if (i >= 0) { r.CreatedAt = d[i].CreatedAt; r.ModifiedAt = now; d[i] = r; }
+    else { r.ID = 'INV' + Date.now().toString(36).toUpperCase(); r.CreatedAt = now; r.ModifiedAt = now; d.push(r); }
+    localStorage.setItem(LS_DATA, JSON.stringify(d));
+    return { ok: true, record: r };
+  }
+  if (action === 'delete') {
+    d = d.filter(x => x.ID !== p.id);
+    localStorage.setItem(LS_DATA, JSON.stringify(d));
+    return { ok: true };
+  }
+}
+
+async function api(action, payload = {}) {
+  if (!cfg.url) return localApi(action, payload);
+  let res;
+  if (action === 'list') res = await fetch(cfg.url + '?action=list&key=' + encodeURIComponent(cfg.key || ''));
+  else res = await fetch(cfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, key: cfg.key || '', ...payload }) });
+  const j = await res.json();
+  if (!j.ok) throw new Error(j.error || 'Server error');
+  return j;
+}
+
+async function load() {
+  $('#busy').style.display = 'inline';
+  try { invoices = (await api('list')).data || []; }
+  catch (e) { toast('Could not load data: ' + e.message, true); }
+  $('#busy').style.display = 'none';
+  renderAll();
+}
+
+async function saveRecord(rec) {
+  const j = await api('save', { record: rec });
+  const i = invoices.findIndex(x => x.ID === j.record.ID);
+  if (i >= 0) invoices[i] = j.record; else invoices.push(j.record);
+  return j.record;
+}
+
+/* ---------- rendering ---------- */
+const sortNewest = (a, b) => String(b.ReceivedDate).localeCompare(String(a.ReceivedDate)) || String(b.InvoiceNo).localeCompare(String(a.InvoiceNo));
+const match = (r, q) => !q || [r.InvoiceNo, r.Customer, r.Country, r.Remarks, r.ReceivedFrom, r.DeliveredPerson, r.CancelReason].join(' ').toLowerCase().includes(q.toLowerCase());
+
+function renderAll() {
+  $('#modeLabel').textContent = cfg.url ? 'Connected to Google Sheets' : 'Offline demo mode';
+  $('#banner').style.display = cfg.url ? 'none' : 'block';
+  const pd = invoices.filter(pendingDocs), ps = invoices.filter(pendingSys);
+  $('#cDocs').textContent = pd.length; $('#cSys').textContent = ps.length;
+  renderDashboard(); renderInvoices(); renderDocs(); renderSys();
+}
+
+function renderDashboard() {
+  const active = invoices.filter(r => !isCancelled(r));
+  $('#dTotal').textContent = active.length;
+  $('#dDone').textContent = invoices.filter(isCompleted).length;
+  $('#dDocs').textContent = invoices.filter(pendingDocs).length;
+  $('#dSys').textContent = invoices.filter(pendingSys).length;
+  $('#dCan').textContent = invoices.filter(isCancelled).length;
+  $('#dCountry').innerHTML = ALL_COUNTRIES.map(c => {
+    const l = active.filter(r => r.Country === c);
+    return `<tr><td><b>${c}</b></td><td>${l.length}</td><td>${l.filter(isCompleted).length}</td><td>${l.filter(pendingDocs).length}</td><td>${l.filter(pendingSys).length}</td></tr>`;
+  }).join('');
+  const old = invoices.filter(pendingDocs).sort((a, b) => String(a.ReceivedDate).localeCompare(String(b.ReceivedDate))).slice(0, 5);
+  $('#dOldest').innerHTML = old.length ? old.map(r => `<tr><td><b>${esc(r.InvoiceNo)}</b></td><td>${esc(r.Customer)}</td><td>${esc(r.Country)}</td>
+    <td class="${daysSince(r.ReceivedDate) > 7 ? 'late' : ''}">${daysSince(r.ReceivedDate)}</td><td>${missingDocs(r).map(k => esc(DOCS[k])).join(', ')}</td></tr>`).join('')
+    : '<tr><td colspan="5" class="empty">No pending documents 🎉</td></tr>';
+}
+
+function filteredInvoices() {
+  const q = $('#q').value.trim(), c = $('#fCountry').value, t = $('#fType').value, s = $('#fShow').value;
+  return invoices.filter(r => match(r, q) && (!c || r.Country === c) && (!t || r.Type === t) &&
+    (!s || (s === 'active' && !isCancelled(r)) || (s === 'cancelled' && isCancelled(r)) || (s === 'completed' && isCompleted(r)))).sort(sortNewest);
+}
+
+function statusBadge(r) {
+  if (isCancelled(r)) return '<span class="badge b-gray" title="' + esc(r.CancelReason) + '">Cancelled</span>';
+  if (isCompleted(r)) return '<span class="badge b-green">Completed</span>';
+  return '<span class="badge b-blue">In progress</span>';
+}
+function docsBadge(r) {
+  if (isCancelled(r)) return '—';
+  const m = missingDocs(r);
+  return m.length ? `<span class="badge b-amber" title="Missing: ${esc(m.map(k => DOCS[k]).join(', '))}">Missing ${m.length}</span>` : '<span class="badge b-green">Complete</span>';
+}
+const yn = v => v === 'Yes' ? '<span class="badge b-green">Yes</span>' : '<span class="badge b-amber">No</span>';
+
+function renderInvoices() {
+  const list = filteredInvoices();
+  $('#tbInv').innerHTML = list.length ? list.map(r => `<tr class="${isCancelled(r) ? 'cancelled' : ''}">
+    <td><b>${esc(r.InvoiceNo)}</b></td><td>${esc(r.Customer)}</td><td>${esc(r.Country)}</td><td>${esc(r.Type)}</td>
+    <td>${fmtDate(r.InvoiceDate)}</td><td>${fmtDate(r.ReceivedDate)}</td><td style="white-space:nowrap">${money(r)}</td>
+    <td>${docsBadge(r)}</td><td>${isCancelled(r) ? '—' : yn(r.ValueVerified)}</td>
+    <td>${isCancelled(r) ? '—' : yn(r.SystemUpdated)}</td><td>${statusBadge(r)}</td>
+    <td class="actions"><button class="mini" data-act="edit" data-id="${esc(r.ID)}">Edit</button>
+      <button class="mini" data-act="${isCancelled(r) ? 'restore' : 'cancel'}" data-id="${esc(r.ID)}">${isCancelled(r) ? 'Restore' : 'Cancel'}</button>
+      <button class="mini danger" data-act="delete" data-id="${esc(r.ID)}">Delete</button></td></tr>`).join('')
+    : '<tr><td colspan="12" class="empty">No invoices found. Click “+ New Invoice” to add one.</td></tr>';
+  $('#invCount').textContent = list.length + ' of ' + invoices.length + ' invoices shown';
+}
+
+function docsList() {
+  const q = $('#qDocs').value.trim(), c = $('#fCountryDocs').value;
+  return invoices.filter(r => pendingDocs(r) && match(r, q) && (!c || r.Country === c))
+    .sort((a, b) => String(a.ReceivedDate).localeCompare(String(b.ReceivedDate)));
+}
+function renderDocs() {
+  const list = docsList();
+  $('#tbDocs').innerHTML = list.length ? list.map(r => {
+    const d = daysSince(r.ReceivedDate);
+    return `<tr><td><b>${esc(r.InvoiceNo)}</b></td><td>${esc(r.Customer)}</td><td>${esc(r.Country)}</td><td>${esc(r.Type)}${r.Type === 'Export' ? '<br><small>' + esc(r.ShipMethod || '') + '</small>' : ''}</td>
+    <td>${fmtDate(r.ReceivedDate)}</td><td class="${d > 7 ? 'late' : ''}">${d}</td>
+    <td>${missingDocs(r).map(k => `<span class="chip" data-act="recvDoc" data-id="${esc(r.ID)}" data-doc="${k}" title="Click to enter received date">${esc(DOCS[k])}</span>`).join('')}</td>
+    <td>${receivedDocs(r).map(k => `<span class="got">✓ ${esc(DOCS[k])} – ${fmtDate(r[k])}</span>`).join('') || '—'}</td>
+    <td><button class="mini" data-act="edit" data-id="${esc(r.ID)}">Edit</button></td></tr>`;
+  }).join('') : '<tr><td colspan="9" class="empty">No pending documents 🎉</td></tr>';
+}
+
+function sysList() {
+  const q = $('#qSys').value.trim(), c = $('#fCountrySys').value;
+  return invoices.filter(r => pendingSys(r) && match(r, q) && (!c || r.Country === c))
+    .sort((a, b) => String(a.ReceivedDate).localeCompare(String(b.ReceivedDate)));
+}
+function renderSys() {
+  const list = sysList();
+  $('#tbSys').innerHTML = list.length ? list.map(r => {
+    const d = daysSince(r.ReceivedDate);
+    return `<tr><td><b>${esc(r.InvoiceNo)}</b></td><td>${esc(r.Customer)}</td><td>${esc(r.Country)}</td><td>${esc(r.Type)}</td>
+    <td style="white-space:nowrap">${money(r)}</td><td>${fmtDate(r.ReceivedDate)}</td><td class="${d > 7 ? 'late' : ''}">${d}</td>
+    <td>${docsBadge(r)}</td><td>${yn(r.ValueVerified)}</td>
+    <td class="actions"><button class="mini primary" data-act="markSys" data-id="${esc(r.ID)}">Mark updated</button>
+    <button class="mini" data-act="edit" data-id="${esc(r.ID)}">Edit</button></td></tr>`;
+  }).join('') : '<tr><td colspan="10" class="empty">No pending system updates 🎉</td></tr>';
+}
+
+/* ---------- tabs ---------- */
+let currentTab = 'dashboard';
+function showTab(t) {
+  currentTab = t;
+  $$('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
+  $$('.view').forEach(v => v.classList.toggle('active', v.id === 'v-' + t));
+}
+$('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) showTab(b.dataset.tab); });
+document.addEventListener('click', e => {
+  const c = e.target.closest('[data-go]'); if (!c) return;
+  const g = c.dataset.go;
+  if (g === 'docs' || g === 'sys') return showTab(g);
+  $('#q').value = ''; $('#fCountry').value = ''; $('#fType').value = '';
+  $('#fShow').value = g === 'completed' ? 'completed' : g === 'cancelled' ? 'cancelled' : 'active';
+  renderInvoices(); showTab('invoices');
+});
+['q', 'fCountry', 'fType', 'fShow'].forEach(id => $('#' + id).addEventListener('input', renderInvoices));
+['qDocs', 'fCountryDocs'].forEach(id => $('#' + id).addEventListener('input', renderDocs));
+['qSys', 'fCountrySys'].forEach(id => $('#' + id).addEventListener('input', renderSys));
+
+/* ---------- invoice form ---------- */
+function buildDocInputs() {
+  const mk = k => `<label data-doc="${k}">${DOCS[k]} – date received<span class="row"><input type="date" id="f_${k}"><button type="button" class="mini" data-today="${k}">Today</button></span></label>`;
+  $('#gridExport').innerHTML = EXPORT_DOCS.map(mk).join('');
+  $('#gridLocal').innerHTML = LOCAL_DOCS.map(mk).join('');
+}
+buildDocInputs();
+
+function fillCountries(selected) {
+  const t = $('#f_Type').value;
+  $('#f_Country').innerHTML = COUNTRIES[t].map(c => `<option>${c}</option>`).join('');
+  if (COUNTRIES[t].includes(selected)) $('#f_Country').value = selected;
+}
+function toggleSections() {
+  const t = $('#f_Type').value, air = $('#f_ShipMethod').value === 'Air Shipment';
+  $('#secExport').style.display = t === 'Export' ? '' : 'none';
+  $('#secLocal').style.display = t === 'Local' ? '' : 'none';
+  $('[data-doc="BillOfLading"]').style.display = air ? 'none' : '';
+  $('[data-doc="AirWaybill"]').style.display = air ? '' : 'none';
+  $('#lblCancel').style.display = $('#f_Status').value === 'Cancelled' ? '' : 'none';
+  updateDocStatus();
+}
+function formRecord() {
+  const r = { ID: $('#f_ID').value };
+  FIELDS.forEach(k => { r[k] = $('#f_' + k).value.trim(); });
+  r.Value = Number(r.Value) || 0;
+  if (r.Type === 'Local') { r.ShipMethod = ''; EXPORT_DOCS.forEach(k => r[k] = ''); }
+  else {
+    LOCAL_DOCS.forEach(k => r[k] = ''); r.DeliveredMethod = ''; r.DeliveredPerson = '';
+    if (r.ShipMethod === 'Air Shipment') r.BillOfLading = ''; else r.AirWaybill = '';
+  }
+  if (r.Status !== 'Cancelled') r.CancelReason = '';
+  r.DocsComplete = docsOK(r) ? 'Yes' : 'No';
+  return r;
+}
+function updateDocStatus() {
+  const r = formRecord(), m = missingDocs(r), el = $('#docStatus');
+  if (!m.length) { el.textContent = 'Complete'; el.className = 'auto b-green'; }
+  else { el.textContent = 'Missing: ' + m.map(k => DOCS[k]).join(', '); el.className = 'auto b-amber'; }
+}
+function openForm(id) {
+  const r = id ? invoices.find(x => x.ID === id) : null;
+  $('#fInv').reset();
+  $('#f_ID').value = r ? r.ID : '';
+  $('#mInvTitle').textContent = r ? 'Edit Invoice ' + r.InvoiceNo : 'New Invoice';
+  const d = r || { ReceivedDate: today(), Type: 'Export', Currency: 'USD', ShipMethod: 'Sea Shipment', ValueVerified: 'No', SystemUpdated: 'No', Status: 'Active' };
+  $('#f_Type').value = d.Type || 'Export';
+  fillCountries(d.Country);
+  FIELDS.forEach(k => { if (k !== 'Country' && k !== 'Type') $('#f_' + k).value = d[k] ?? ''; });
+  if (!$('#f_ShipMethod').value) $('#f_ShipMethod').value = 'Sea Shipment';
+  toggleSections();
+  $('#mInv').classList.add('show');
+}
+const closeInv = () => $('#mInv').classList.remove('show');
+
+$('#f_Type').addEventListener('change', () => { fillCountries(); toggleSections(); });
+$('#f_ShipMethod').addEventListener('change', toggleSections);
+$('#f_Status').addEventListener('change', toggleSections);
+$('#f_SystemUpdated').addEventListener('change', () => {
+  if ($('#f_SystemUpdated').value === 'Yes' && !$('#f_UpdatedDate').value) $('#f_UpdatedDate').value = today();
+  if ($('#f_SystemUpdated').value === 'No') $('#f_UpdatedDate').value = '';
+});
+$('#fInv').addEventListener('input', updateDocStatus);
+
+$('#fInv').addEventListener('submit', async e => {
+  e.preventDefault();
+  const r = formRecord();
+  const dup = invoices.find(x => x.ID !== r.ID && String(x.InvoiceNo).toLowerCase() === r.InvoiceNo.toLowerCase());
+  if (dup && !confirm('Invoice number "' + r.InvoiceNo + '" already exists (' + dup.Customer + '). Save anyway?')) return;
+  if (r.SystemUpdated === 'Yes' && !r.UpdatedDate) r.UpdatedDate = today();
+  const b = $('#btnSave'); b.disabled = true; b.textContent = 'Saving…';
+  try { await saveRecord(r); closeInv(); renderAll(); toast('Invoice saved'); }
+  catch (err) { toast('Save failed: ' + err.message, true); }
+  b.disabled = false; b.textContent = 'Save Invoice';
+});
+
+/* ---------- date prompt modal ---------- */
+let dateCb = null;
+function askDate(title, sub, cb) {
+  $('#mDateTitle').textContent = title; $('#mDateSub').textContent = sub;
+  $('#mDateVal').value = today(); dateCb = cb; $('#mDate').classList.add('show');
+}
+
+/* ---------- actions ---------- */
+async function quickSave(r, msg) {
+  try { await saveRecord(r); renderAll(); toast(msg); } catch (err) { toast('Failed: ' + err.message, true); }
+}
+document.addEventListener('click', async e => {
+  const tb = e.target.closest('[data-today]');
+  if (tb) { $('#f_' + tb.dataset.today).value = today(); updateDocStatus(); return; }
+  const t = e.target.closest('[data-act]'); if (!t) return;
+  const act = t.dataset.act, id = t.dataset.id;
+  const r = id ? invoices.find(x => x.ID === id) : null;
+  switch (act) {
+    case 'new': openForm(); break;
+    case 'refresh': load(); break;
+    case 'edit': openForm(id); break;
+    case 'closeInv': closeInv(); break;
+    case 'delete':
+      if (confirm('Delete invoice ' + r.InvoiceNo + ' permanently?\n(To keep a record, use Cancel instead.)')) {
+        try { await api('delete', { id }); invoices = invoices.filter(x => x.ID !== id); renderAll(); toast('Invoice deleted'); }
+        catch (err) { toast('Delete failed: ' + err.message, true); }
+      } break;
+    case 'cancel': {
+      const reason = prompt('Cancel invoice ' + r.InvoiceNo + '.\nReason (optional):', '');
+      if (reason === null) break;
+      quickSave({ ...r, Status: 'Cancelled', CancelReason: reason.trim() }, 'Invoice cancelled'); break;
+    }
+    case 'restore': quickSave({ ...r, Status: 'Active', CancelReason: '' }, 'Invoice restored'); break;
+    case 'recvDoc':
+      askDate('Document received', DOCS[t.dataset.doc] + ' – Invoice ' + r.InvoiceNo, d => {
+        const n = { ...r, [t.dataset.doc]: d }; n.DocsComplete = docsOK(n) ? 'Yes' : 'No';
+        quickSave(n, DOCS[t.dataset.doc] + ' recorded');
+      }); break;
+    case 'markSys':
+      askDate('Mark system updated', 'Invoice ' + r.InvoiceNo + ' – date updated in the system', d => quickSave({ ...r, SystemUpdated: 'Yes', UpdatedDate: d }, 'System update recorded')); break;
+    case 'okDate': {
+      const d = $('#mDateVal').value; if (!d) return toast('Select a date', true);
+      $('#mDate').classList.remove('show'); const cb = dateCb; dateCb = null; if (cb) cb(d); break;
+    }
+    case 'closeDate': $('#mDate').classList.remove('show'); break;
+    case 'settings': $('#s_url').value = cfg.url || ''; $('#s_key').value = cfg.key || ''; $('#mSet').classList.add('show'); break;
+    case 'closeSet': $('#mSet').classList.remove('show'); break;
+    case 'saveSet':
+      cfg = { url: $('#s_url').value.trim(), key: $('#s_key').value.trim() };
+      localStorage.setItem(LS_CFG, JSON.stringify(cfg)); $('#mSet').classList.remove('show'); load(); break;
+  }
+});
+
+/* ---------- reports: PDF / Excel / CSV ---------- */
+function reportFor(tab) {
+  const docsTxt = r => missingDocs(r).map(k => DOCS[k]).join(', ');
+  if (tab === 'docs') return {
+    title: 'Pending Documents Report', file: 'Pending_Documents',
+    head: ['Invoice No', 'Customer', 'Country', 'Type', 'Shipping', 'Received Date', 'Days Waiting', 'Missing Documents', 'Documents Received (date)', 'Received From', 'Remarks'],
+    rows: docsList().map(r => [r.InvoiceNo, r.Customer, r.Country, r.Type, r.ShipMethod || '', fmtDate(r.ReceivedDate), daysSince(r.ReceivedDate), docsTxt(r),
+      receivedDocs(r).map(k => DOCS[k] + ' (' + fmtDate(r[k]) + ')').join('; '), r.ReceivedFrom || '', r.Remarks || ''])
+  };
+  if (tab === 'sys') return {
+    title: 'Pending System Updates Report', file: 'Pending_System_Updates',
+    head: ['Invoice No', 'Customer', 'Country', 'Type', 'Currency', 'Value', 'Received Date', 'Days Pending', 'Documents', 'Value Verified', 'Remarks'],
+    rows: sysList().map(r => [r.InvoiceNo, r.Customer, r.Country, r.Type, r.Currency, Number(r.Value) || 0, fmtDate(r.ReceivedDate), daysSince(r.ReceivedDate),
+      docsOK(r) ? 'Complete' : 'Missing: ' + docsTxt(r), r.ValueVerified || 'No', r.Remarks || ''])
+  };
+  return {
+    title: 'Invoice Register', file: 'Invoice_Register',
+    head: ['Invoice No', 'Customer', 'Country', 'Type', 'Invoice Date', 'Received Date', 'Received From', 'Currency', 'Value', 'Shipping', 'Documents', 'Missing Documents',
+      'Value Verified', 'System Updated', 'Updated Date', 'Status', 'Cancel Reason', 'Remarks'],
+    rows: filteredInvoices().map(r => [r.InvoiceNo, r.Customer, r.Country, r.Type, fmtDate(r.InvoiceDate), fmtDate(r.ReceivedDate), r.ReceivedFrom || '', r.Currency, Number(r.Value) || 0,
+      r.ShipMethod || '', isCancelled(r) ? '' : (docsOK(r) ? 'Complete' : 'Incomplete'), isCancelled(r) ? '' : docsTxt(r), r.ValueVerified || 'No', r.SystemUpdated || 'No',
+      fmtDate(r.UpdatedDate), isCancelled(r) ? 'Cancelled' : isCompleted(r) ? 'Completed' : 'In progress', r.CancelReason || '', r.Remarks || ''])
+  };
+}
+function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-exp]'); if (!b) return;
+  const rep = reportFor(currentTab), fmt = b.dataset.exp;
+  if (!rep.rows.length) return toast('Nothing to export', true);
+  const name = rep.file + '_' + today();
+  if (fmt === 'csv') {
+    const csv = [rep.head, ...rep.rows].map(r => r.map(c => '"' + String(c ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n');
+    download(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }), name + '.csv');
+  } else if (fmt === 'xlsx') {
+    const ws = XLSX.utils.aoa_to_sheet([rep.head, ...rep.rows]);
+    ws['!cols'] = rep.head.map((h, i) => ({ wch: Math.min(45, Math.max(String(h).length, ...rep.rows.map(r => String(r[i] ?? '').length)) + 2) }));
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Report'); XLSX.writeFile(wb, name + '.xlsx');
+  } else {
+    const { jsPDF } = window.jspdf, doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
+    doc.setFontSize(15); doc.text(rep.title, 30, 34);
+    doc.setFontSize(9); doc.text('Generated: ' + fmtDate(today()) + '   |   Records: ' + rep.rows.length, 30, 50);
+    doc.autoTable({ head: [rep.head], body: rep.rows.map(r => r.map(c => String(c ?? ''))), startY: 60, styles: { fontSize: 7, cellPadding: 3 },
+      headStyles: { fillColor: [30, 58, 95] }, margin: { left: 25, right: 25 } });
+    doc.save(name + '.pdf');
+  }
+});
+
+/* ---------- start ---------- */
+document.addEventListener('keydown', e => { if (e.key === 'Escape') $$('.modal.show').forEach(m => { if (m.id !== 'mInv') m.classList.remove('show'); }); });
+load();
+</script>
+</body>
+</html>
