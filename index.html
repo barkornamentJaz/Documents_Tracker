@@ -76,6 +76,10 @@ label .row{display:flex;gap:6px}
 label .row input{flex:1;min-width:0}
 .formactions{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
 .auto{padding:8px 10px;border-radius:6px;font-weight:600}
+label.chk{flex-direction:row;align-items:center;gap:10px;font-size:14px;color:var(--text);padding:10px 12px;border:1px solid #cfd6e2;border-radius:6px;cursor:pointer;background:#fff}
+label.chk:hover{background:#f8fafc}
+label.chk input{width:20px;height:20px;padding:0;margin:0;cursor:pointer;flex:none}
+label.chk small{color:var(--green);font-weight:600;margin-left:4px}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 18px;border-radius:8px;display:none;z-index:99}
 #toast.err{background:var(--red)}
 #busy{display:none;margin-left:8px}
@@ -150,14 +154,12 @@ label .row input{flex:1;min-width:0}
   <section class="view" id="v-docs">
     <div class="toolbar">
       <input class="grow" id="qDocs" type="search" placeholder="Search…">
-      <select id="fCountryDocs"><option value="">All countries</option><option>Seychelles</option><option>Maldives</option><option>Sri Lanka</option></select>
-      <select id="fFreightDocs"><option value="">All freight companies</option></select>
-      <span class="sp"></span>
+      <select id="fCountryDocs"><option value="">All countries</option><option>Seychelles</option><option>Maldives</option><option>Sri Lanka</option></select>      <span class="sp"></span>
       <button data-exp="pdf">⬇ PDF</button><button data-exp="xlsx">⬇ Excel</button><button data-exp="csv">⬇ CSV</button>
     </div>
     <p class="hint">Click an amber document to enter the date you received it. Cancelled invoices are not listed.</p>
     <div class="tablewrap"><table>
-      <thead><tr><th>Invoice No</th><th>Customer</th><th>Country</th><th>Type</th><th>Freight Company</th><th>Received</th><th>Days waiting</th><th>Missing documents (click when received)</th><th>Already received</th><th></th></tr></thead>
+      <thead><tr><th>Invoice No</th><th>Customer</th><th>Country</th><th>Type</th><th>Received</th><th>Days waiting</th><th>Missing documents (click when received)</th><th>Already received</th><th></th></tr></thead>
       <tbody id="tbDocs"></tbody></table></div>
   </section>
 
@@ -198,7 +200,8 @@ label .row input{flex:1;min-width:0}
       <label class="full">Remarks<textarea id="f_Remarks" rows="2"></textarea></label>
     </div>
 
-    <h3>2. Documents <small>Enter the date each document was received. Leave blank = not received yet. You can come back later and add the rest.</small></h3>
+    <h3>2. Documents <small>Tick the documents received with the invoice – they get the invoice received date. Leave unticked if not received yet; add them later from “Pending Documents”.</small></h3>
+    <p style="margin:0 0 10px"><button type="button" class="mini" data-act="tickAll">✓ Tick all documents</button> <button type="button" class="mini" data-act="untickAll">Clear all</button></p>
     <div id="secExport">
       <div class="grid">
         <label>Shipping Method<select id="f_ShipMethod"><option>Sea Shipment</option><option>Air Shipment</option></select></label>
@@ -211,7 +214,7 @@ label .row input{flex:1;min-width:0}
       <div class="grid" style="margin-top:10px">
         <label>Delivered Method<input id="f_DeliveredMethod" list="dm" placeholder="e.g. By hand, Courier, Company vehicle">
           <datalist id="dm"><option>By hand</option><option>Courier</option><option>Company vehicle</option><option>Customer pickup</option><option>Post</option></datalist></label>
-        <label>Delivered Person<input id="f_DeliveredPerson"></label>
+        <label>Delivered Person<select id="f_DeliveredPerson" data-noun="delivery person"></select></label>
       </div>
     </div>
 
@@ -275,7 +278,7 @@ const LOCAL_DOCS = ['TaxInvoice', 'DeliveryNote'];
 const COUNTRIES = { Export: ['Seychelles', 'Maldives'], Local: ['Sri Lanka'] };
 const ALL_COUNTRIES = ['Seychelles', 'Maldives', 'Sri Lanka'];
 const FIELDS = ['ReceivedDate', 'InvoiceDate', 'InvoiceNo', 'Customer', 'Type', 'Country', 'Value', 'Currency', 'ReceivedFrom', 'Remarks',
-  'Status', 'CancelReason', 'ShipMethod', 'FreightCompany', ...Object.keys(DOCS), 'DeliveredMethod', 'DeliveredPerson', 'ValueVerified', 'SystemUpdated', 'UpdatedDate'];
+  'Status', 'CancelReason', 'ShipMethod', 'FreightCompany', 'DeliveredMethod', 'DeliveredPerson', 'ValueVerified', 'SystemUpdated', 'UpdatedDate'];
 const LS_CFG = 'ivt_cfg', LS_DATA = 'ivt_local_data';
 
 /* ---------- helpers ---------- */
@@ -370,7 +373,6 @@ function renderAll() {
   $('#banner').style.display = cfg.url ? 'none' : 'block';
   fillFilter('fCustomer', uniq('Customer'), 'All customers');
   fillFilter('fFreight', uniq('FreightCompany'), 'All freight companies');
-  fillFilter('fFreightDocs', uniq('FreightCompany'), 'All freight companies');
   const pd = invoices.filter(pendingDocs), ps = invoices.filter(pendingSys);
   $('#cDocs').textContent = pd.length; $('#cSys').textContent = ps.length;
   renderDashboard(); renderInvoices(); renderDocs(); renderSys();
@@ -426,20 +428,20 @@ function renderInvoices() {
 }
 
 function docsList() {
-  const q = $('#qDocs').value.trim(), c = $('#fCountryDocs').value, f = $('#fFreightDocs').value;
-  return invoices.filter(r => pendingDocs(r) && match(r, q) && (!c || r.Country === c) && (!f || r.FreightCompany === f))
+  const q = $('#qDocs').value.trim(), c = $('#fCountryDocs').value;
+  return invoices.filter(r => pendingDocs(r) && match(r, q) && (!c || r.Country === c))
     .sort((a, b) => String(a.ReceivedDate).localeCompare(String(b.ReceivedDate)));
 }
 function renderDocs() {
   const list = docsList();
   $('#tbDocs').innerHTML = list.length ? list.map(r => {
     const d = daysSince(r.ReceivedDate);
-    return `<tr><td><b>${esc(r.InvoiceNo)}</b></td><td>${esc(r.Customer)}</td><td>${esc(r.Country)}</td><td>${esc(r.Type)}${r.Type === 'Export' ? '<br><small>' + esc(r.ShipMethod || '') + '</small>' : ''}</td><td>${esc(r.FreightCompany)}</td>
+    return `<tr><td><b>${esc(r.InvoiceNo)}</b></td><td>${esc(r.Customer)}</td><td>${esc(r.Country)}</td><td>${esc(r.Type)}${r.Type === 'Export' ? '<br><small>' + esc(r.ShipMethod || '') + '</small>' : ''}</td>
     <td>${fmtDate(r.ReceivedDate)}</td><td class="${d > 7 ? 'late' : ''}">${d}</td>
     <td>${missingDocs(r).map(k => `<span class="chip" data-act="recvDoc" data-id="${esc(r.ID)}" data-doc="${k}" title="Click to enter received date">${esc(DOCS[k])}</span>`).join('')}</td>
     <td>${receivedDocs(r).map(k => `<span class="got">✓ ${esc(DOCS[k])} – ${fmtDate(r[k])}</span>`).join('') || '—'}</td>
     <td><button class="mini" data-act="edit" data-id="${esc(r.ID)}">Edit</button></td></tr>`;
-  }).join('') : '<tr><td colspan="10" class="empty">No pending documents 🎉</td></tr>';
+  }).join('') : '<tr><td colspan="9" class="empty">No pending documents 🎉</td></tr>';
 }
 
 function sysList() {
@@ -476,12 +478,12 @@ document.addEventListener('click', e => {
   renderInvoices(); showTab('invoices');
 });
 ['q', 'fCountry', 'fType', 'fShow', 'fCustomer', 'fFreight'].forEach(id => $('#' + id).addEventListener('input', renderInvoices));
-['qDocs', 'fCountryDocs', 'fFreightDocs'].forEach(id => $('#' + id).addEventListener('input', renderDocs));
+['qDocs', 'fCountryDocs'].forEach(id => $('#' + id).addEventListener('input', renderDocs));
 ['qSys', 'fCountrySys'].forEach(id => $('#' + id).addEventListener('input', renderSys));
 
 /* ---------- invoice form ---------- */
 function buildDocInputs() {
-  const mk = k => `<label data-doc="${k}">${DOCS[k]} – date received<span class="row"><input type="date" id="f_${k}"><button type="button" class="mini" data-today="${k}">Today</button></span></label>`;
+  const mk = k => `<label class="chk" data-doc="${k}"><input type="checkbox" id="f_${k}"><span>${DOCS[k]} <small id="d_${k}"></small></span></label>`;
   $('#gridExport').innerHTML = EXPORT_DOCS.map(mk).join('');
   $('#gridLocal').innerHTML = LOCAL_DOCS.map(mk).join('');
 }
@@ -504,6 +506,10 @@ function toggleSections() {
 function formRecord() {
   const r = { ID: $('#f_ID').value };
   FIELDS.forEach(k => { r[k] = $('#f_' + k).value.trim(); });
+  Object.keys(DOCS).forEach(k => {   // ticked = received: keep its saved date, otherwise invoice received date (new) / today (edit)
+    const cb = $('#f_' + k);
+    r[k] = cb.checked ? (cb.dataset.date || (r.ID ? today() : r.ReceivedDate) || today()) : '';
+  });
   r.Value = Number(r.Value) || 0;
   if (r.Type === 'Local') { r.ShipMethod = ''; r.FreightCompany = ''; EXPORT_DOCS.forEach(k => r[k] = ''); }
   else {
@@ -514,11 +520,12 @@ function formRecord() {
   r.DocsComplete = docsOK(r) ? 'Yes' : 'No';
   return r;
 }
-function updateDocStatus() {
-  const el = $('#docStatus'); if (!el) return;   // status line removed from the form
-  const r = formRecord(), m = missingDocs(r);
-  if (!m.length) { el.textContent = 'Complete'; el.className = 'auto b-green'; }
-  else { el.textContent = 'Missing: ' + m.map(k => DOCS[k]).join(', '); el.className = 'auto b-amber'; }
+function updateDocStatus() {   // shows, beside each ticked document, the date that will be recorded
+  const isNew = !$('#f_ID').value, recv = $('#f_ReceivedDate').value;
+  Object.keys(DOCS).forEach(k => {
+    const cb = $('#f_' + k);
+    $('#d_' + k).textContent = cb.checked ? '– ' + fmtDate(cb.dataset.date || (isNew ? recv : today())) : '';
+  });
 }
 /* Dropdown with "Add new…": names are remembered from saved invoices, so add each one once, then just select it */
 function fillCombo(id, values, selected) {
@@ -538,7 +545,7 @@ function onCombo(e) {
   if (!opt) { opt = new Option(name, name); el.insertBefore(opt, el.options[el.options.length - 1]); }
   el.value = opt.value; el.dataset.prev = el.value;
 }
-['f_Customer', 'f_FreightCompany'].forEach(id => $('#' + id).addEventListener('change', onCombo));
+['f_Customer', 'f_FreightCompany', 'f_DeliveredPerson'].forEach(id => $('#' + id).addEventListener('change', onCombo));
 
 /* Automatic invoice-number prefix:  Local -> 26DEC_BO_   Export -> IN/26/   (year/month taken from the invoice date) */
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
@@ -573,7 +580,9 @@ function openForm(id) {
   fillCountries(d.Country);
   fillCombo('f_Customer', uniq('Customer'), d.Customer || '');
   fillCombo('f_FreightCompany', uniq('FreightCompany'), d.FreightCompany || '');
+  fillCombo('f_DeliveredPerson', uniq('DeliveredPerson'), d.DeliveredPerson || '');
   FIELDS.forEach(k => { if (k !== 'Country' && k !== 'Type') $('#f_' + k).value = d[k] ?? ''; });
+  Object.keys(DOCS).forEach(k => { const cb = $('#f_' + k); cb.checked = !!d[k]; cb.dataset.date = d[k] || ''; });
   if (!$('#f_ShipMethod').value) $('#f_ShipMethod').value = 'Sea Shipment';
   const ip = $('#f_InvPrefix'), inn = $('#f_InvNum');
   if (r) {   // editing: split the saved number into prefix + digits
@@ -587,7 +596,10 @@ function openForm(id) {
 }
 const closeInv = () => $('#mInv').classList.remove('show');
 
-$('#f_Type').addEventListener('change', () => { fillCountries(); toggleSections(); refreshPrefix(true); });
+$('#f_Type').addEventListener('change', () => {
+  fillCountries(); toggleSections(); refreshPrefix(true);
+  $('#f_Currency').value = $('#f_Type').value === 'Local' ? 'LKR' : 'USD';   // Export = USD, Local = LKR (can still be changed)
+});
 $('#f_ShipMethod').addEventListener('change', toggleSections);
 $('#f_Status').addEventListener('change', toggleSections);
 $('#f_SystemUpdated').addEventListener('change', () => {
@@ -630,6 +642,9 @@ document.addEventListener('click', async e => {
     case 'refresh': load(); break;
     case 'edit': openForm(id); break;
     case 'closeInv': closeInv(); break;
+    case 'tickAll': case 'untickAll':
+      $$('#mInv .chk').filter(l => l.offsetParent !== null).forEach(l => { l.querySelector('input').checked = act === 'tickAll'; });
+      updateDocStatus(); break;
     case 'delete':
       if (confirm('Delete invoice ' + r.InvoiceNo + ' permanently?\n(To keep a record, use Cancel instead.)')) {
         try { await api('delete', { id }); invoices = invoices.filter(x => x.ID !== id); renderAll(); toast('Invoice deleted'); }
@@ -666,8 +681,8 @@ function reportFor(tab) {
   const docsTxt = r => missingDocs(r).map(k => DOCS[k]).join(', ');
   if (tab === 'docs') return {
     title: 'Pending Documents Report', file: 'Pending_Documents',
-    head: ['Invoice No', 'Customer', 'Country', 'Type', 'Shipping', 'Freight Company', 'Received Date', 'Days Waiting', 'Missing Documents', 'Documents Received (date)', 'Received From', 'Remarks'],
-    rows: docsList().map(r => [r.InvoiceNo, r.Customer, r.Country, r.Type, r.ShipMethod || '', r.FreightCompany || '', fmtDate(r.ReceivedDate), daysSince(r.ReceivedDate), docsTxt(r),
+    head: ['Invoice No', 'Customer', 'Country', 'Type', 'Shipping', 'Received Date', 'Days Waiting', 'Missing Documents', 'Documents Received (date)', 'Received From', 'Remarks'],
+    rows: docsList().map(r => [r.InvoiceNo, r.Customer, r.Country, r.Type, r.ShipMethod || '', fmtDate(r.ReceivedDate), daysSince(r.ReceivedDate), docsTxt(r),
       receivedDocs(r).map(k => DOCS[k] + ' (' + fmtDate(r[k]) + ')').join('; '), r.ReceivedFrom || '', r.Remarks || ''])
   };
   if (tab === 'sys') return {
