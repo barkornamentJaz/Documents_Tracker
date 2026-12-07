@@ -184,7 +184,11 @@ label .row input{flex:1;min-width:0}
     <div class="grid">
       <label>Received Date *<input type="date" id="f_ReceivedDate" required></label>
       <label>Invoice Date *<input type="date" id="f_InvoiceDate" required></label>
-      <label>Invoice Number *<input id="f_InvoiceNo" required></label>
+      <label>Invoice Number * <small style="color:#6b7280">(prefix is automatic – type only the number, e.g. 157)</small>
+        <span class="row"><input id="f_InvPrefix" style="flex:0 0 50%;font-weight:600" autocomplete="off" title="Prefix is filled automatically from the invoice date. You can change it if needed.">
+        <input id="f_InvNum" inputmode="numeric" placeholder="e.g. 157" autocomplete="off" required></span>
+        <small id="invPreview" style="color:#1d4ed8;font-weight:600"></small>
+        <input type="hidden" id="f_InvoiceNo"></label>
       <label>Customer Name *<select id="f_Customer" data-noun="customer" required></select></label>
       <label>Invoice Type *<select id="f_Type"><option>Export</option><option>Local</option></select></label>
       <label>Country *<select id="f_Country"></select></label>
@@ -536,6 +540,29 @@ function onCombo(e) {
 }
 ['f_Customer', 'f_FreightCompany'].forEach(id => $('#' + id).addEventListener('change', onCombo));
 
+/* Automatic invoice-number prefix:  Local -> 26DEC_BO_   Export -> IN/26/   (year/month taken from the invoice date) */
+const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+function autoPrefix(type, dateStr) {
+  const d = dateStr ? new Date(dateStr + 'T00:00:00') : new Date(), yy = String(d.getFullYear()).slice(-2);
+  return type === 'Local' ? yy + MONTHS[d.getMonth()] + '_BO_' : 'IN/' + yy + '/';
+}
+function syncInvNo() {   // joins prefix + number (number padded to 4 digits: 157 -> 0157)
+  const pre = $('#f_InvPrefix').value.trim(), n = $('#f_InvNum'), raw = n.value.trim();
+  const num = (/^\d+$/.test(raw) && raw !== n.dataset.orig) ? raw.padStart(4, '0') : raw;
+  const full = raw ? pre + num : '';
+  $('#f_InvoiceNo').value = full;
+  $('#invPreview').textContent = full ? 'Will be saved as: ' + full : '';
+}
+function refreshPrefix(force) {
+  const p = $('#f_InvPrefix');
+  if (force) p.dataset.manual = '';
+  if (p.dataset.manual !== '1') p.value = autoPrefix($('#f_Type').value, $('#f_InvoiceDate').value || $('#f_ReceivedDate').value);
+  syncInvNo();
+}
+$('#f_InvPrefix').addEventListener('input', () => { $('#f_InvPrefix').dataset.manual = '1'; syncInvNo(); });
+$('#f_InvNum').addEventListener('input', syncInvNo);
+['f_InvoiceDate', 'f_ReceivedDate'].forEach(id => $('#' + id).addEventListener('change', () => refreshPrefix(false)));
+
 function openForm(id) {
   const r = id ? invoices.find(x => x.ID === id) : null;
   $('#fInv').reset();
@@ -548,12 +575,19 @@ function openForm(id) {
   fillCombo('f_FreightCompany', uniq('FreightCompany'), d.FreightCompany || '');
   FIELDS.forEach(k => { if (k !== 'Country' && k !== 'Type') $('#f_' + k).value = d[k] ?? ''; });
   if (!$('#f_ShipMethod').value) $('#f_ShipMethod').value = 'Sea Shipment';
+  const ip = $('#f_InvPrefix'), inn = $('#f_InvNum');
+  if (r) {   // editing: split the saved number into prefix + digits
+    const m = String(r.InvoiceNo || '').match(/^(.*?)(\d+)$/);
+    if (m) { ip.value = m[1]; inn.value = m[2]; } else { ip.value = ''; inn.value = r.InvoiceNo || ''; }
+    ip.dataset.manual = '1'; inn.dataset.orig = inn.value;
+  } else { inn.value = ''; inn.dataset.orig = ''; refreshPrefix(true); }
+  syncInvNo();
   toggleSections();
   $('#mInv').classList.add('show');
 }
 const closeInv = () => $('#mInv').classList.remove('show');
 
-$('#f_Type').addEventListener('change', () => { fillCountries(); toggleSections(); });
+$('#f_Type').addEventListener('change', () => { fillCountries(); toggleSections(); refreshPrefix(true); });
 $('#f_ShipMethod').addEventListener('change', toggleSections);
 $('#f_Status').addEventListener('change', toggleSections);
 $('#f_SystemUpdated').addEventListener('change', () => {
