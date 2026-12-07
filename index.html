@@ -605,6 +605,7 @@ function reportFor(tab) {
   };
   return {
     title: 'Invoice Register', file: 'Invoice_Register',
+    hide: ['Value Verified', 'System Updated', 'Updated Date', 'Status', 'Cancel Reason', 'Remarks'],   // left out of PDF / Excel only (CSV keeps everything)
     head: ['Invoice No', 'Customer', 'Country', 'Type', 'Invoice Date', 'Received Date', 'Received From', 'Currency', 'Value', 'Shipping', 'Documents', 'Missing Documents',
       'Value Verified', 'System Updated', 'Updated Date', 'Status', 'Cancel Reason', 'Remarks'],
     rows: filteredInvoices().map(r => [r.InvoiceNo, r.Customer, r.Country, r.Type, fmtDate(r.InvoiceDate), fmtDate(r.ReceivedDate), r.ReceivedFrom || '', r.Currency, Number(r.Value) || 0,
@@ -623,9 +624,9 @@ document.addEventListener('click', async e => {
     const csv = [rep.head, ...rep.rows].map(r => r.map(c => '"' + String(c ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n');
     download(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }), name + '.csv');
   } else if (fmt === 'xlsx') {
-    try { await makeXlsx(rep, name); } catch (err) { toast('Excel export failed: ' + err.message, true); }
+    try { await makeXlsx(printable(rep), name); } catch (err) { toast('Excel export failed: ' + err.message, true); }
   } else {
-    try { makePdf(rep, name); } catch (err) { toast('PDF export failed: ' + err.message, true); }
+    try { makePdf(printable(rep), name); } catch (err) { toast('PDF export failed: ' + err.message, true); }
   }
 });
 
@@ -636,6 +637,11 @@ function alignOf(h) {
   if (h === 'Value') return 'right';
   if (/^Days|Date$|^Value Verified$|^System Updated$|^Status$|^Documents$|^Type$|^Country$|^Shipping$|^Currency$/.test(h)) return 'center';
   return 'left';
+}
+function printable(rep) {   // drops the columns listed in rep.hide for PDF / Excel
+  if (!rep.hide) return rep;
+  const keep = rep.head.map((h, i) => rep.hide.includes(h) ? -1 : i).filter(i => i >= 0);
+  return { ...rep, head: keep.map(i => rep.head[i]), rows: rep.rows.map(r => keep.map(i => r[i])) };
 }
 const num2 = v => Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
