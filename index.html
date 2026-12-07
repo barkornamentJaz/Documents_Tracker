@@ -6,7 +6,7 @@
 <title>Invoice & Documentation Tracker</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <style>
 :root{--navy:#1e3a5f;--blue:#2563eb;--bg:#f3f5f9;--line:#e2e6ee;--text:#1f2937;--muted:#6b7280;
 --green:#15803d;--greenbg:#dcfce7;--amber:#b45309;--amberbg:#fef3c7;--red:#b91c1c;--redbg:#fee2e2;--gray:#4b5563;--graybg:#e5e7eb}
@@ -614,7 +614,7 @@ function reportFor(tab) {
 }
 function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
 
-document.addEventListener('click', e => {
+document.addEventListener('click', async e => {
   const b = e.target.closest('[data-exp]'); if (!b) return;
   const rep = reportFor(currentTab), fmt = b.dataset.exp;
   if (!rep.rows.length) return toast('Nothing to export', true);
@@ -623,18 +623,96 @@ document.addEventListener('click', e => {
     const csv = [rep.head, ...rep.rows].map(r => r.map(c => '"' + String(c ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n');
     download(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }), name + '.csv');
   } else if (fmt === 'xlsx') {
-    const ws = XLSX.utils.aoa_to_sheet([rep.head, ...rep.rows]);
-    ws['!cols'] = rep.head.map((h, i) => ({ wch: Math.min(45, Math.max(String(h).length, ...rep.rows.map(r => String(r[i] ?? '').length)) + 2) }));
-    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Report'); XLSX.writeFile(wb, name + '.xlsx');
+    try { await makeXlsx(rep, name); } catch (err) { toast('Excel export failed: ' + err.message, true); }
   } else {
-    const { jsPDF } = window.jspdf, doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
-    doc.setFontSize(15); doc.text(rep.title, 30, 34);
-    doc.setFontSize(9); doc.text('Generated: ' + fmtDate(today()) + '   |   Records: ' + rep.rows.length, 30, 50);
-    doc.autoTable({ head: [rep.head], body: rep.rows.map(r => r.map(c => String(c ?? ''))), startY: 60, styles: { fontSize: 7, cellPadding: 3 },
-      headStyles: { fillColor: [30, 58, 95] }, margin: { left: 25, right: 25 } });
-    doc.save(name + '.pdf');
+    try { makePdf(rep, name); } catch (err) { toast('PDF export failed: ' + err.message, true); }
   }
 });
+
+/* ---------- professional black & white report styling (Times New Roman) ---------- */
+const COMPANY_NAME = '';   // optional: type your company name here to print it at the top of every PDF / Excel report
+function alignOf(h) {
+  h = String(h);
+  if (h === 'Value') return 'right';
+  if (/^Days|Date$|^Value Verified$|^System Updated$|^Status$|^Documents$|^Type$|^Country$|^Shipping$|^Currency$/.test(h)) return 'center';
+  return 'left';
+}
+const num2 = v => Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function makePdf(rep, name) {
+  const { jsPDF } = window.jspdf, doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
+  const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 28;
+  let y = 36;
+  doc.setTextColor(0); doc.setDrawColor(0);
+  doc.setFont('times', 'bold');
+  if (COMPANY_NAME) { doc.setFontSize(14); doc.text(COMPANY_NAME, W / 2, y, { align: 'center' }); y += 18; }
+  doc.setFontSize(13); doc.text(rep.title.toUpperCase(), W / 2, y, { align: 'center' }); y += 16;
+  doc.setFont('times', 'normal'); doc.setFontSize(10);
+  doc.text('Date: ' + fmtDate(today()), M, y); doc.text('Total records: ' + rep.rows.length, W - M, y, { align: 'right' });
+  y += 8; doc.setLineWidth(0.8); doc.line(M, y, W - M, y); y += 8;
+  const n = rep.head.length, fs = n > 14 ? 6.5 : n > 9 ? 7.5 : 8.5, colStyles = {};
+  rep.head.forEach((h, i) => { colStyles[i] = { halign: alignOf(h) }; });
+  doc.autoTable({
+    head: [rep.head],
+    body: rep.rows.map(r => r.map((c, i) => rep.head[i] === 'Value' ? num2(c) : String(c ?? ''))),
+    startY: y, theme: 'grid', showHead: 'everyPage',
+    styles: { font: 'times', fontSize: fs, cellPadding: 3, textColor: 0, lineColor: 0, lineWidth: 0.4, valign: 'middle', overflow: 'linebreak' },
+    headStyles: { fillColor: 255, textColor: 0, fontStyle: 'bold', lineWidth: 0.8 },
+    columnStyles: colStyles, margin: { left: M, right: M, bottom: 34 },
+    didParseCell: d => { if (d.section === 'head') d.cell.styles.halign = 'center'; }
+  });
+  const pc = doc.getNumberOfPages();
+  for (let i = 1; i <= pc; i++) {
+    doc.setPage(i); doc.setFont('times', 'normal'); doc.setFontSize(9);
+    doc.text('Page ' + i + ' of ' + pc, W / 2, H - 16, { align: 'center' });
+  }
+  doc.save(name + '.pdf');
+}
+
+async function makeXlsx(rep, name) {
+  const n = rep.head.length, F = o => ({ name: 'Times New Roman', size: 11, color: { argb: 'FF000000' }, ...o });
+  const thin = { style: 'thin', color: { argb: 'FF000000' } }, med = { style: 'medium', color: { argb: 'FF000000' } };
+  const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('Report');
+  let r = 1;
+  const banner = (text, font, h) => {
+    ws.mergeCells(r, 1, r, n); const c = ws.getCell(r, 1);
+    c.value = text; c.font = font; c.alignment = { horizontal: 'center', vertical: 'middle' }; ws.getRow(r).height = h; r++;
+  };
+  if (COMPANY_NAME) banner(COMPANY_NAME, F({ bold: true, size: 15 }), 22);
+  banner(rep.title.toUpperCase(), F({ bold: true, size: 13 }), 20);
+  banner('Date: ' + fmtDate(today()) + '     |     Total records: ' + rep.rows.length, F({ size: 10 }), 16);
+  r++;
+  const hdr = r;
+  rep.head.forEach((h, i) => {
+    const c = ws.getCell(r, i + 1);
+    c.value = h; c.font = F({ bold: true });
+    c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    c.border = { top: med, left: thin, right: thin, bottom: med };
+  });
+  ws.getRow(r).height = 26; r++;
+  rep.rows.forEach(row => {
+    row.forEach((v, i) => {
+      const c = ws.getCell(r, i + 1), h = rep.head[i];
+      c.value = h === 'Value' ? Number(v) || 0 : (v ?? '');
+      if (h === 'Value') c.numFmt = '#,##0.00';
+      c.font = F({});
+      c.alignment = { horizontal: alignOf(h), vertical: 'middle', wrapText: true };
+      c.border = { top: thin, left: thin, right: thin, bottom: thin };
+    });
+    r++;
+  });
+  rep.head.forEach((h, i) => {
+    const longest = Math.max(String(h).length, ...rep.rows.map(x => String(x[i] ?? '').length));
+    ws.getColumn(i + 1).width = Math.min(48, Math.max(11, longest + 3));
+  });
+  ws.views = [{ state: 'frozen', ySplit: hdr }];
+  ws.autoFilter = { from: { row: hdr, column: 1 }, to: { row: hdr, column: n } };
+  ws.pageSetup = { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: hdr + ':' + hdr,
+    margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.6, header: 0.3, footer: 0.3 } };
+  ws.headerFooter.oddFooter = '&"Times New Roman,Regular"&9Page &P of &N';
+  const buf = await wb.xlsx.writeBuffer();
+  download(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name + '.xlsx');
+}
 
 /* ---------- start ---------- */
 document.addEventListener('keydown', e => { if (e.key === 'Escape') $$('.modal.show').forEach(m => { if (m.id !== 'mInv') m.classList.remove('show'); }); });
